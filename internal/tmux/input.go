@@ -312,11 +312,6 @@ func (d *Driver) awaitPasteEchoContext(ctx context.Context, target, before, text
 	was := strings.Count(before, opening)
 	deadline := time.Now().Add(echoWait)
 	for {
-		if pane, err := d.capturePlainContext(ctx, target); err == nil && strings.Count(pane, opening) > was {
-			return nil
-		} else if ctx.Err() != nil {
-			return ctx.Err()
-		}
 		if drafted != nil {
 			typed, err := drafted()
 			if err != nil {
@@ -325,6 +320,11 @@ func (d *Driver) awaitPasteEchoContext(ctx context.Context, target, before, text
 			if typed {
 				return nil
 			}
+		}
+		if pane, err := d.capturePlainContext(ctx, target); err == nil && strings.Count(pane, opening) > was {
+			return nil
+		} else if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		if time.Now().After(deadline) {
 			return nil

@@ -39,14 +39,18 @@ func TestOpenCodeDeliveryFocusGateRefusalRetryAndCursorErrors(t *testing.T) {
 	cx, cy = 5, 0
 	okRef, eRef := r.maybeSendPendingInputWhenReady(sess, empty, status.Idle, true)
 	afterRef, _ := st.Get("oc")
+	guardCapErr := errors.New("capture failed")
+	retPhase, retErr = tmux.SendPhaseNotStarted, guardCapErr
+	okCap, eCap := r.maybeSendPendingInputWhenReady(afterRef, empty, status.Idle, true)
+	afterCap, _ := st.Get("oc")
 	retPhase, retErr = tmux.SendPhaseSubmitted, delivery.ErrCommandRewritten
-	ok3, e3 := r.maybeSendPendingInputWhenReady(afterRef, empty, status.Idle, true)
+	ok3, e3 := r.maybeSendPendingInputWhenReady(afterCap, empty, status.Idle, true)
 	sess, _ = st.Get("oc")
 	ok4, e4 := r.maybeSendPendingInputWhenReady(sess, rewritten, status.Idle, true)
 	retErr = nil
 	ok5, e5 := r.maybeSendPendingInputWhenReady(sess, empty, status.Idle, true)
-	if ok1 || e1 != nil || ok2 || e2 != nil || okRef || eRef != nil || afterRef.PendingInputClaimed || !slices.Equal(afterRef.PendingInputs, []string{"/compact", launch.DeferredRenameDirective}) || ok3 || !errors.Is(e3, delivery.ErrCommandRewritten) || ok4 || e4 != nil || !ok5 || e5 != nil || len(sent) != 3 || sent[2] != launch.DeferredRenameDirective {
-		t.Fatalf("got=(%v,%v %v,%v ref=%v,%v claimed=%v %v,%v %v,%v %v,%v) sent=%q", ok1, e1, ok2, e2, okRef, eRef, afterRef.PendingInputClaimed, ok3, e3, ok4, e4, ok5, e5, sent)
+	if ok1 || e1 != nil || ok2 || e2 != nil || okRef || eRef != nil || afterRef.PendingInputClaimed || !slices.Equal(afterRef.PendingInputs, []string{"/compact", launch.DeferredRenameDirective}) || okCap || !errors.Is(eCap, guardCapErr) || afterCap.PendingInputClaimed || !slices.Equal(afterCap.PendingInputs, []string{"/compact", launch.DeferredRenameDirective}) || ok3 || !errors.Is(e3, delivery.ErrCommandRewritten) || ok4 || e4 != nil || !ok5 || e5 != nil || len(sent) != 4 || sent[3] != launch.DeferredRenameDirective {
+		t.Fatalf("got=(%v,%v %v,%v ref=%v,%v claimed=%v cap=%v,%v claimed=%v %v,%v %v,%v %v,%v) sent=%q", ok1, e1, ok2, e2, okRef, eRef, afterRef.PendingInputClaimed, okCap, eCap, afterCap.PendingInputClaimed, ok3, e3, ok4, e4, ok5, e5, sent)
 	}
 
 	dir := t.TempDir()
@@ -56,7 +60,11 @@ func TestOpenCodeDeliveryFocusGateRefusalRetryAndCursorErrors(t *testing.T) {
 	}
 	_ = os.WriteFile(path, []byte(body), 0o700)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	r.tmux, _ = tmux.NewWithSocket("amtest_readcomposer")
+	drv, err := tmux.NewWithSocket("amtest_readcomposer")
+	if err != nil {
+		t.Fatalf("tmux driver: %v", err)
+	}
+	r.tmux = drv
 	r.cursorFn = nil
 	if alive, err := r.readComposer(store.Session{ID: "alive", Name: "alive", Tool: "opencode"}, empty); err == nil || alive.missing {
 		t.Fatalf("alive=(%+v,%v)", alive, err)

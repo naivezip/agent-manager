@@ -81,9 +81,12 @@ func (p *Runner) maybeSendPendingInput(sess store.Session, pane string, agentAli
 		send = delivery.Send
 	}
 	if sent, err := send(ctx, p.tmux, p.engine, sess.Tool, p.tools[sess.Tool], sess.ID, input, paste.drafted); err != nil {
-		if !sent.PasteMayHaveStarted() && errors.Is(err, delivery.ErrPrecondition) {
+		if sent.Phase == tmux.SendPhaseNotStarted {
 			_, releaseErr := p.store.ReleaseClaimedPendingInput(sess.ID, input)
-			return false, releaseErr
+			if errors.Is(err, delivery.ErrPrecondition) {
+				return false, releaseErr
+			}
+			return false, errors.Join(fmt.Errorf("send pending input to %s: %w", sess.Name, err), releaseErr)
 		}
 		err = fmt.Errorf("send pending input to %s: %w", sess.Name, err)
 		if !paste.held && sent.PasteMayHaveStarted() && p.deliverFn == nil {

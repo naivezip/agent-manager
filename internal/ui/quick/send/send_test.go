@@ -138,9 +138,14 @@ func TestSendRefusesAShellTarget(t *testing.T) {
 }
 
 func TestSendRoutesOpenCodeSlashCommandsViaDelivery(t *testing.T) {
-	cfg, _ := config.Default()
+	cfg, err := config.Default()
+	if err != nil {
+		t.Fatalf("default config: %v", err)
+	}
 	st, captured := sendStore(t)
-	_ = st.UpdateTool(captured.ID, "opencode")
+	if err := st.UpdateTool(captured.ID, "opencode"); err != nil {
+		t.Fatalf("update tool: %v", err)
+	}
 	captured.Tool = "opencode"
 	calls, svc := 0, sendServices(t, st)
 	svc.Config = cfg
@@ -152,8 +157,15 @@ func TestSendRoutesOpenCodeSlashCommandsViaDelivery(t *testing.T) {
 		t.Fatalf("plain=(%+v,%v) calls=%d", res, err, calls)
 	}
 	if _, err := exec.LookPath(tmux.Binary); err == nil {
-		svc.Driver, _ = tmux.NewWithSocket("amtest-send")
-		svc.Engine, _ = status.NewEngine(cfg)
+		drv, err := tmux.NewWithSocket("amtest-send")
+		if err != nil {
+			t.Fatalf("tmux driver: %v", err)
+		}
+		eng, err := status.NewEngine(cfg)
+		if err != nil {
+			t.Fatalf("status engine: %v", err)
+		}
+		svc.Driver, svc.Engine = drv, eng
 		if res, err := RunSend(svc, SendRequest{Session: captured, Text: "/init"}); err != nil || res.Outcome != SendRefused || calls != 1 {
 			t.Fatalf("slash=(%+v,%v) calls=%d", res, err, calls)
 		}
